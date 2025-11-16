@@ -1,3 +1,5 @@
+# The app uses the OpenAI API when you provide an API key; otherwise it falls back to an internal template-based generator so you can run it offline.
+
 # File: app/streamlit_app.py
 import streamlit as st
 from madmax.core import MADMAX
