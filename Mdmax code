@@ -1,0 +1,150 @@
+# File: app/streamlit_app.py
+import streamlit as st
+from madmax.core import MADMAX
+from utils.file_utils import save_markdown
+
+st.set_page_config(page_title="MADMAX — Blog Writing Agent", layout="centered")
+
+st.title("MADMAX — The fearless AI blog writing agent")
+st.write("_The fearless AI writer that crafts blogs with power, clarity, and impact._")
+
+# Sidebar
+st.sidebar.header("Settings")
+openai_key = st.sidebar.text_input("OpenAI API Key (optional)", type="password")
+use_openai = bool(openai_key.strip())
+
+tone = st.sidebar.selectbox(
+    "Tone",
+    ["Fearless", "Professional", "Conversational", "Humorous", "Motivational", "Technical"],
+)
+length_opt = st.sidebar.selectbox(
+    "Length", ["Short (300-500 words)", "Medium (700-900 words)", "Long (1200-1600 words)"]
+)
+
+if length_opt.startswith("Short"):
+    target_words = 400
+elif length_opt.startswith("Medium"):
+    target_words = 800
+else:
+    target_words = 1400
+
+# Inputs
+title = st.text_input("Blog Title / Topic", value="Why remote work will reshape cities")
+audience = st.text_input("Target Audience", value="Tech professionals and managers")
+keywords = st.text_input("Comma-separated keywords (optional)", value="remote work, cities, productivity")
+angle = st.text_area(
+    "Special angle / notes (what should it focus on?)",
+    value="focus on economic and lifestyle impacts, include data-driven reasoning and examples",
+)
+
+col1, col2 = st.columns(2)
+with col1:
+    generate_btn = st.button("Generate Blog")
+with col2:
+    clear_btn = st.button("Clear")
+
+if clear_btn:
+    st.experimental_rerun()
+
+if generate_btn:
+    if not title.strip():
+        st.error("Please enter a blog title or topic.")
+    else:
+        with st.spinner("Generating..."):
+            agent = MADMAX(api_key=openai_key if use_openai else None)
+            content = agent.generate(
+                title=title,
+                audience=audience,
+                tone=tone,
+                keywords=[k.strip() for k in keywords.split(",") if k.strip()],
+                angle=angle,
+                target_words=target_words,
+            )
+        st.success("Done — blog generated")
+        st.markdown("---")
+        st.subheader("Generated Blog")
+        st.markdown(content)
+
+        st.download_button(
+            "Download as Markdown",
+            data=content,
+            file_name=f"{title[:30].strip().replace(' ', '_')}.md",
+        )
+
+        if st.button("Save to file on server (for demo)"):
+            path = save_markdown(title, content)
+            st.info(f"Saved to {path}")
+
+st.markdown("---")
+st.caption(
+    "MADMAX — you can provide your OpenAI API key to use GPT-based generation. "
+    "If not provided, the agent will use a fast local generator that composes high-quality content using templates and heuristics."
+)
+
+# File: utils/file_utils.py
+import os
+from datetime import datetime
+
+BASE_DIR = os.path.dirname(os.path.dirname(__file__))
+SAVE_DIR = os.path.join(BASE_DIR, "saved")
+os.makedirs(SAVE_DIR, exist_ok=True)
+
+
+def save_markdown(title: str, content: str) -> str:
+    safe = "".join(c if c.isalnum() or c in (" ", "_", "-") else "_" for c in title)[:100].strip().replace(" ", "_")
+    filename = f"{safe}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.md"
+    path = os.path.join(SAVE_DIR, filename)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return path
+
+
+# File: requirements.txt
+streamlit>=1.20
+openai>=0.27.0
+python-dotenv
+
+# File: Procfile
+web: streamlit run app/streamlit_app.py --server.port=$PORT
+
+# File: runtime.txt
+python-3.10.12
+
+# File: .gitignore
+venv/
+__pycache__/
+*.pyc
+.saved/
+.env
+saved/
+
+# File: README.md
+# MADMAX — Blog Writing Agent (Streamlit)
+
+## Quick start (local)
+
+1. Clone the repo and `cd madmax-streamlit`
+
+2. Create a virtualenv and activate it (recommended)
+   ```bash
+   python -m venv venv
+   source venv/bin/activate  # on Linux/Mac
+   venv\Scripts\activate     # on Windows
+
+pip install -r requirements.txt
+streamlit run app/streamlit_app.py
+
+
+
+
+
+```text
+# File: setup.sh (optional helper script)
+#!/usr/bin/env bash
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+echo "Setup complete. Run: streamlit run app/streamlit_app.py"
+
+
+
