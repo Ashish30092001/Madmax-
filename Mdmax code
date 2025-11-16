@@ -81,6 +81,151 @@ st.caption(
     "If not provided, the agent will use a fast local generator that composes high-quality content using templates and heuristics."
 )
 
+# File: madmax/__init__.py
+# Package marker for madmax
+
+# File: madmax/core.py
+import time
+import random
+from typing import List, Optional
+
+try:
+    import openai
+except Exception:
+    openai = None
+
+
+class MADMAX:
+    def __init__(self, api_key: Optional[str] = None):
+        self.api_key = api_key
+        if api_key and openai:
+            openai.api_key = api_key
+
+    def generate(
+        self,
+        title: str,
+        audience: str = "",
+        tone: str = "Professional",
+        keywords: List[str] = None,
+        angle: str = "",
+        target_words: int = 800,
+    ) -> str:
+        keywords = keywords or []
+        if self.api_key and openai:
+            return self._generate_with_openai(title, audience, tone, keywords, angle, target_words)
+        else:
+            return self._generate_local(title, audience, tone, keywords, angle, target_words)
+
+    def _generate_with_openai(self, title, audience, tone, keywords, angle, target_words):
+        prompt = self._build_prompt(title, audience, tone, keywords, angle, target_words)
+        try:
+            response = openai.ChatCompletion.create(
+                model="gpt-4o-mini",
+                messages=[{"role": "user", "content": prompt}],
+                max_tokens=int(target_words * 1.8),
+                temperature=0.6,
+            )
+            text = response["choices"][0]["message"]["content"].strip()
+            return text
+        except Exception as e:
+            return f"[OpenAI generation failed: {e}]\n\n" + self._generate_local(
+                title, audience, tone, keywords, angle, target_words
+            )
+
+    def _build_prompt(self, title, audience, tone, keywords, angle, target_words):
+        kw_line = ", ".join(keywords) if keywords else "none"
+        prompt = (
+            f"Write a well-structured blog post titled \"{title}\" aimed at {audience}. "
+            f"Tone: {tone}. Keywords: {kw_line}. Focus: {angle}. Word target: {target_words}. "
+            "Include a short intro, 3-6 subsections with subheadings, examples, a data-driven point or reasoning, and a concise conclusion with recommendations. "
+            "Also give a 15-word meta description and 5 suggested tags at the end."
+        )
+        return prompt
+
+    def _generate_local(self, title, audience, tone, keywords, angle, target_words):
+        intro = self._compose_intro(title, audience, tone, angle)
+        sections = self._compose_sections(title, audience, tone, keywords, angle, target_words)
+        conclusion = self._compose_conclusion(title, audience)
+        meta = self._meta_and_tags(title, keywords)
+        full = "\n\n".join([f"# {title}", intro] + sections + [conclusion, meta])
+        return full
+
+    def _compose_intro(self, title, audience, tone, angle):
+        lead = (
+            f"{title} is reshaping how {audience or 'readers'} think about this topic. "
+            f"In this article, we explore the core reasons, practical examples, and what you should do next. {angle}"
+        )
+        return f"## Introduction\n\n{lead}"
+
+    def _compose_sections(self, title, audience, tone, keywords, angle, target_words):
+        sections = []
+        possible_heads = [
+            "Why This Matters",
+            "The Key Drivers",
+            "Real-World Examples",
+            "Data & Evidence",
+            "Practical Steps",
+            "Common Pitfalls",
+            "Looking Ahead",
+        ]
+        heads = random.sample(possible_heads, 4)
+        per_section = max(150, int(target_words / (len(heads) + 1)))
+        for h in heads:
+            body = self._generate_paragraphs(h, per_section, keywords, angle)
+            sections.append(f"### {h}\n\n{body}")
+        return sections
+
+    def _generate_paragraphs(self, heading, approx_words, keywords, angle):
+        paras = []
+        words_remaining = approx_words
+        para_count = min(3, max(2, approx_words // 200))
+        for i in range(para_count):
+            count = max(60, words_remaining // (para_count - i))
+            paras.append(self._single_paragraph(heading, count, keywords, angle))
+            words_remaining -= count
+        return "\n\n".join(paras)
+
+    def _single_paragraph(self, heading, word_count, keywords, angle):
+        templates = [
+            "{lead} {core} {example}.",
+            "{lead} {core} {insight}.",
+            "{lead} {core} {recommendation}.",
+        ]
+        lead = f"{heading} often reveals that" if random.random() < 0.5 else f"A clear trend in {heading.lower()} is that"
+        core = (
+            "organizations and individuals adapt by focusing on durable advantages"
+            if random.random() < 0.6
+            else "people shift priorities toward measurable outcomes"
+        )
+        example = "For example, cities that invested in hybrid infrastructure saw productivity gains"
+        insight = "This suggests a link between intentional policy and real results"
+        recommendation = "Stakeholders should prioritize iterative experiments to measure impact"
+
+        chosen = random.choice(templates)
+        par = chosen.format(lead=lead, core=core, example=example, insight=insight, recommendation=recommendation)
+
+        if keywords and random.random() < 0.7:
+            kw = random.choice(keywords)
+            par += f" \n\n(Keyword: {kw})"
+
+        words = par.split()
+        if len(words) > word_count:
+            par = " ".join(words[:word_count]) + "..."
+        return par
+
+    def _compose_conclusion(self, title, audience):
+        return (
+            "## Conclusion\n\n"
+            "In summary, the trends discussed above show that decisive action and thoughtful experimentation can deliver measurable benefits. "
+            "Leaders should prioritize small tests, gather data, and scale what works."
+        )
+
+    def _meta_and_tags(self, title, keywords):
+        meta = f"\n**Meta (15 words):** A concise summary about {title} that hooks readers and highlights the main benefit."
+        tags = keywords[:5] if keywords else ["insights", "analysis", "blog"]
+        tag_line = "\n**Suggested tags:** " + ", ".join(tags)
+        return meta + tag_line
+
 # File: utils/file_utils.py
 import os
 from datetime import datetime
